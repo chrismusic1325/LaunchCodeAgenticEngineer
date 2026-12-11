@@ -1,0 +1,20 @@
+name: Module 1 sandbox evidence
+on:
+  push:
+    branches: [agentic-resubmission-2026-12-11]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash module_1/resubmission/verify_sandbox.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module1-sandbox-evidence
+          path: resubmission-evidence/module1/

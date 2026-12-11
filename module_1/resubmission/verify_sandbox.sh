@@ -25,7 +25,9 @@ docker volume create "$VA"
 docker volume create "$VB"
 for role in a b; do
   if [[ "$role" == a ]]; then W="$A"; V="$VA"; else W="$B"; V="$VB"; fi
-  docker run -d --name "$RUN_ID-$role" --network none --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,src=$W/module_1,dst=/workspace" --mount "type=volume,src=$V,dst=/claude-auth" --entrypoint /bin/sh launchcode-module1-resubmission -c 'sleep 600'
+  # Initialize only the empty named volume, then run tasks as the host workspace owner.
+  docker run --rm --network none --mount "type=volume,src=$V,dst=/claude-auth" --entrypoint /bin/sh launchcode-module1-resubmission -c "chown $(id -u):$(id -g) /claude-auth"
+  docker run -d --name "$RUN_ID-$role" --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,src=$W/module_1,dst=/workspace" --mount "type=volume,src=$V,dst=/claude-auth" --entrypoint /bin/sh launchcode-module1-resubmission -c 'sleep 600'
   docker inspect --format '{{json .Mounts}} {{.HostConfig.NetworkMode}}' "$RUN_ID-$role"
   docker exec "$RUN_ID-$role" sh -c 'pwd; python --version; command -v claude; command -v curl; command -v git'
 done

@@ -1,0 +1,376 @@
+diff --git a/module_1/test_module_x_live.py b/module_1/test_module_x_live.py
+new file mode 100644
+index 0000000..b166f72
+--- /dev/null
++++ b/module_1/test_module_x_live.py
+@@ -0,0 +1,370 @@
++"""Unit tests for every public function in module_x.py.
++
++Covers normal cases, boundary values, and every explicit error branch.
++"""
++
++from __future__ import annotations
++
++import unittest
++
++from module_x import (
++    VALID_CUSTOMER_TIERS,
++    calculate_discount,
++    classify_priority,
++    is_valid_project_code,
++    normalize_name,
++    summarize_order,
++)
++
++
++class NormalizeNameTests(unittest.TestCase):
++    def test_title_cases_simple_name(self):
++        self.assertEqual(normalize_name("jane doe"), "Jane Doe")
++
++    def test_already_normalized_name_is_unchanged(self):
++        self.assertEqual(normalize_name("Jane Doe"), "Jane Doe")
++
++    def test_strips_leading_and_trailing_whitespace(self):
++        self.assertEqual(normalize_name("   jane doe   "), "Jane Doe")
++
++    def test_collapses_internal_whitespace_runs(self):
++        self.assertEqual(normalize_name("jane \t  \n doe"), "Jane Doe")
++
++    def test_uppercase_input_is_lowercased_then_title_cased(self):
++        self.assertEqual(normalize_name("JANE DOE"), "Jane Doe")
++
++    def test_single_character_name(self):
++        self.assertEqual(normalize_name("a"), "A")
++
++    def test_single_word_name(self):
++        self.assertEqual(normalize_name("  madonna  "), "Madonna")
++
++    def test_apostrophe_is_title_cased_as_str_title_does(self):
++        # str.title() capitalises after apostrophes; this documents that behaviour.
++        self.assertEqual(normalize_name("o'neil"), "O'Neil")
++
++    def test_non_string_raises_type_error(self):
++        for bad in (None, 123, 4.5, ["jane"], b"jane"):
++            with self.subTest(value=bad):
++                with self.assertRaises(TypeError):
++                    normalize_name(bad)
++
++    def test_empty_string_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            normalize_name("")
++
++    def test_whitespace_only_raises_value_error(self):
++        for blank in ("   ", "\t", "\n", " \t\n "):
++            with self.subTest(value=blank):
++                with self.assertRaises(ValueError):
++                    normalize_name(blank)
++
++
++class CalculateDiscountTests(unittest.TestCase):
++    def test_standard_tier_gives_no_discount(self):
++        self.assertEqual(calculate_discount(100.0, "standard"), 100.0)
++
++    def test_silver_tier_gives_five_percent(self):
++        self.assertEqual(calculate_discount(100.0, "silver"), 95.0)
++
++    def test_gold_tier_gives_ten_percent(self):
++        self.assertEqual(calculate_discount(100.0, "gold"), 90.0)
++
++    def test_platinum_tier_gives_fifteen_percent(self):
++        self.assertEqual(calculate_discount(100.0, "platinum"), 85.0)
++
++    def test_tier_is_case_insensitive(self):
++        self.assertEqual(calculate_discount(100.0, "GOLD"), 90.0)
++        self.assertEqual(calculate_discount(100.0, "Platinum"), 85.0)
++
++    def test_tier_surrounding_whitespace_is_ignored(self):
++        self.assertEqual(calculate_discount(100.0, "  silver  "), 95.0)
++
++    def test_every_valid_tier_is_accepted(self):
++        for tier in VALID_CUSTOMER_TIERS:
++            with self.subTest(tier=tier):
++                result = calculate_discount(50.0, tier)
++                self.assertIsInstance(result, float)
++
++    def test_zero_price_returns_zero(self):
++        self.assertEqual(calculate_discount(0.0, "platinum"), 0.0)
++
++    def test_zero_price_boundary_is_allowed_not_negative(self):
++        # price == 0 is the lower boundary and must not raise.
++        self.assertEqual(calculate_discount(0, "standard"), 0)
++
++    def test_negative_price_raises_value_error(self):
++        with self.assertRaises(ValueError) as ctx:
++            calculate_discount(-0.01, "gold")
++        self.assertIn("negative", str(ctx.exception))
++
++    def test_negative_price_checked_before_tier(self):
++        # Both inputs are invalid; the price check runs first.
++        with self.assertRaises(ValueError) as ctx:
++            calculate_discount(-1.0, "not-a-tier")
++        self.assertIn("negative", str(ctx.exception))
++
++    def test_unknown_tier_raises_value_error(self):
++        with self.assertRaises(ValueError) as ctx:
++            calculate_discount(10.0, "bronze")
++        self.assertIn("unknown customer tier", str(ctx.exception))
++        self.assertIn("bronze", str(ctx.exception))
++
++    def test_empty_tier_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            calculate_discount(10.0, "")
++
++    def test_whitespace_only_tier_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            calculate_discount(10.0, "   ")
++
++    def test_result_is_rounded_to_two_decimal_places(self):
++        # 19.99 * 0.90 = 17.991 -> 17.99
++        self.assertEqual(calculate_discount(19.99, "gold"), 17.99)
++
++    def test_rounding_half_cases_follow_round_semantics(self):
++        # 10.00 * 0.85 = 8.5 exactly; checks no spurious decimals appear.
++        self.assertEqual(calculate_discount(10.0, "platinum"), 8.5)
++
++    def test_large_price(self):
++        self.assertEqual(calculate_discount(1_000_000.0, "silver"), 950_000.0)
++
++
++class ClassifyPriorityTests(unittest.TestCase):
++    def test_low_mid_range(self):
++        self.assertEqual(classify_priority(20), "low")
++
++    def test_medium_mid_range(self):
++        self.assertEqual(classify_priority(55), "medium")
++
++    def test_high_mid_range(self):
++        self.assertEqual(classify_priority(80), "high")
++
++    def test_urgent_mid_range(self):
++        self.assertEqual(classify_priority(95), "urgent")
++
++    def test_lower_boundary_zero_is_low(self):
++        self.assertEqual(classify_priority(0), "low")
++
++    def test_just_below_medium_threshold_is_low(self):
++        self.assertEqual(classify_priority(39), "low")
++
++    def test_medium_threshold_is_inclusive(self):
++        self.assertEqual(classify_priority(40), "medium")
++
++    def test_just_below_high_threshold_is_medium(self):
++        self.assertEqual(classify_priority(69), "medium")
++
++    def test_high_threshold_is_inclusive(self):
++        self.assertEqual(classify_priority(70), "high")
++
++    def test_just_below_urgent_threshold_is_high(self):
++        self.assertEqual(classify_priority(89), "high")
++
++    def test_urgent_threshold_is_inclusive(self):
++        self.assertEqual(classify_priority(90), "urgent")
++
++    def test_upper_boundary_hundred_is_urgent(self):
++        self.assertEqual(classify_priority(100), "urgent")
++
++    def test_below_zero_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            classify_priority(-1)
++
++    def test_above_hundred_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            classify_priority(101)
++
++    def test_float_score_raises_type_error(self):
++        with self.assertRaises(TypeError):
++            classify_priority(50.0)
++
++    def test_string_score_raises_type_error(self):
++        with self.assertRaises(TypeError):
++            classify_priority("50")
++
++    def test_none_score_raises_type_error(self):
++        with self.assertRaises(TypeError):
++            classify_priority(None)
++
++    def test_type_check_runs_before_range_check(self):
++        # A non-int is reported as a TypeError even when it is out of range.
++        with self.assertRaises(TypeError):
++            classify_priority("500")
++
++
++class SummarizeOrderTests(unittest.TestCase):
++    def test_empty_list_returns_zero_summary(self):
++        self.assertEqual(
++            summarize_order([]),
++            {"item_count": 0, "subtotal": 0.0},
++        )
++
++    def test_single_item(self):
++        result = summarize_order([{"quantity": 2, "unit_price": 3.5}])
++        self.assertEqual(result, {"item_count": 2, "subtotal": 7.0})
++
++    def test_multiple_items_are_summed(self):
++        items = [
++            {"quantity": 2, "unit_price": 3.5},
++            {"quantity": 1, "unit_price": 10},
++            {"quantity": 4, "unit_price": 0.25},
++        ]
++        self.assertEqual(
++            summarize_order(items),
++            {"item_count": 7, "subtotal": 18.0},
++        )
++
++    def test_missing_quantity_defaults_to_zero(self):
++        result = summarize_order([{"unit_price": 9.99}])
++        self.assertEqual(result, {"item_count": 0, "subtotal": 0.0})
++
++    def test_missing_unit_price_defaults_to_zero(self):
++        result = summarize_order([{"quantity": 5}])
++        self.assertEqual(result, {"item_count": 5, "subtotal": 0.0})
++
++    def test_empty_item_dict_contributes_nothing(self):
++        self.assertEqual(
++            summarize_order([{}]),
++            {"item_count": 0, "subtotal": 0.0},
++        )
++
++    def test_zero_quantity_is_allowed(self):
++        result = summarize_order([{"quantity": 0, "unit_price": 100.0}])
++        self.assertEqual(result, {"item_count": 0, "subtotal": 0.0})
++
++    def test_zero_unit_price_is_allowed(self):
++        result = summarize_order([{"quantity": 3, "unit_price": 0}])
++        self.assertEqual(result, {"item_count": 3, "subtotal": 0.0})
++
++    def test_integer_unit_price_is_accepted(self):
++        result = summarize_order([{"quantity": 2, "unit_price": 5}])
++        self.assertEqual(result, {"item_count": 2, "subtotal": 10.0})
++
++    def test_subtotal_is_rounded_to_two_places(self):
++        # 3 * 0.1 == 0.30000000000000004 in floating point.
++        result = summarize_order([{"quantity": 3, "unit_price": 0.1}])
++        self.assertEqual(result["subtotal"], 0.3)
++
++    def test_subtotal_rounding_across_items(self):
++        # 1 * 0.333 + 1 * 0.333 + 1 * 0.334 = 1.0 after rounding.
++        items = [
++            {"quantity": 1, "unit_price": 0.333},
++            {"quantity": 1, "unit_price": 0.333},
++            {"quantity": 1, "unit_price": 0.334},
++        ]
++        self.assertEqual(summarize_order(items)["subtotal"], 1.0)
++
++    def test_item_count_is_int_and_subtotal_is_float(self):
++        result = summarize_order([{"quantity": 2, "unit_price": 4}])
++        self.assertIsInstance(result["item_count"], int)
++        self.assertIsInstance(result["subtotal"], float)
++
++    def test_negative_quantity_raises_value_error(self):
++        with self.assertRaises(ValueError) as ctx:
++            summarize_order([{"quantity": -1, "unit_price": 1.0}])
++        self.assertIn("quantity", str(ctx.exception))
++
++    def test_float_quantity_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            summarize_order([{"quantity": 2.0, "unit_price": 1.0}])
++
++    def test_string_quantity_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            summarize_order([{"quantity": "2", "unit_price": 1.0}])
++
++    def test_negative_unit_price_raises_value_error(self):
++        with self.assertRaises(ValueError) as ctx:
++            summarize_order([{"quantity": 1, "unit_price": -0.01}])
++        self.assertIn("unit_price", str(ctx.exception))
++
++    def test_string_unit_price_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            summarize_order([{"quantity": 1, "unit_price": "9.99"}])
++
++    def test_none_unit_price_raises_value_error(self):
++        with self.assertRaises(ValueError):
++            summarize_order([{"quantity": 1, "unit_price": None}])
++
++    def test_invalid_item_later_in_list_raises(self):
++        items = [
++            {"quantity": 1, "unit_price": 1.0},
++            {"quantity": -5, "unit_price": 1.0},
++        ]
++        with self.assertRaises(ValueError):
++            summarize_order(items)
++
++
++class IsValidProjectCodeTests(unittest.TestCase):
++    def test_well_formed_code_is_valid(self):
++        self.assertTrue(is_valid_project_code("AB-1234"))
++
++    def test_all_zero_number_is_valid(self):
++        self.assertTrue(is_valid_project_code("ZZ-0000"))
++
++    def test_all_z_prefix_is_valid(self):
++        self.assertTrue(is_valid_project_code("XY-9999"))
++
++    def test_lowercase_prefix_is_invalid(self):
++        self.assertFalse(is_valid_project_code("ab-1234"))
++
++    def test_mixed_case_prefix_is_invalid(self):
++        self.assertFalse(is_valid_project_code("Ab-1234"))
++
++    def test_prefix_too_short_is_invalid(self):
++        self.assertFalse(is_valid_project_code("A-1234"))
++
++    def test_prefix_too_long_is_invalid(self):
++        self.assertFalse(is_valid_project_code("ABC-1234"))
++
++    def test_prefix_with_digit_is_invalid(self):
++        self.assertFalse(is_valid_project_code("A1-1234"))
++
++    def test_prefix_with_space_is_invalid(self):
++        self.assertFalse(is_valid_project_code("A B-1234"))
++
++    def test_number_too_short_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB-123"))
++
++    def test_number_too_long_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB-12345"))
++
++    def test_number_with_letter_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB-12a4"))
++
++    def test_number_with_sign_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB-+123"))
++        self.assertFalse(is_valid_project_code("AB--123"))
++
++    def test_missing_separator_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB1234"))
++
++    def test_extra_separator_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB-12-34"))
++
++    def test_wrong_separator_is_invalid(self):
++        self.assertFalse(is_valid_project_code("AB_1234"))
++        self.assertFalse(is_valid_project_code("AB 1234"))
++
++    def test_empty_string_is_invalid(self):
++        self.assertFalse(is_valid_project_code(""))
++
++    def test_only_separator_is_invalid(self):
++        self.assertFalse(is_valid_project_code("-"))
++
++    def test_empty_parts_are_invalid(self):
++        self.assertFalse(is_valid_project_code("AB-"))
++        self.assertFalse(is_valid_project_code("-1234"))
++
++    def test_surrounding_whitespace_is_invalid(self):
++        self.assertFalse(is_valid_project_code(" AB-1234"))
++        self.assertFalse(is_valid_project_code("AB-1234 "))
++
++    def test_non_string_inputs_return_false_not_raise(self):
++        for bad in (None, 1234, 12.5, ["AB-1234"], b"AB-1234"):
++            with self.subTest(value=bad):
++                self.assertFalse(is_valid_project_code(bad))
++
++
++if __name__ == "__main__":
++    unittest.main()

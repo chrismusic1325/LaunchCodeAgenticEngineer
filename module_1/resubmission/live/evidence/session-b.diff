@@ -1,0 +1,159 @@
+diff --git a/module_1/README.md b/module_1/README.md
+index 132c5c9..8ac554e 100644
+--- a/module_1/README.md
++++ b/module_1/README.md
+@@ -109,3 +109,16 @@ Students can pull and run the published image directly without building it local
+ ```bash
+ docker run -it --rm -v claude-auth:/claude-auth -p 8501:8501 -v "$PWD":/workspace us-central1-docker.pkg.dev/hire-human/hire-human-ai/agentic_engineer_1:latest
+ ```
++
++## Reporting utilities
++
++`module_y.py` is a small set of formatting helpers for building reports and summaries. It has no dependencies beyond the standard library, and it is imported with `import module_y`.
++
++- `format_currency(amount)`: formats a number as US dollars, such as `$1,234.50` or `-$99.00`.
++- `build_report_title(project_name, version)`: returns a title in the form `Project â€” version`, with defaults for blank inputs.
++- `mask_email(email)`: masks the local part of an email address for display, such as `j***e@example.com`. Raises `ValueError` if the address is malformed.
++- `generate_summary_line(name, status, score)`: returns a one-line summary such as `Ada Lovelace: in progress (95)`.
++- `create_markdown_table(rows, columns)`: renders a list of dictionaries as a Markdown table. Raises `ValueError` if `columns` is empty.
++- `truncate_text(text, max_length=80)`: collapses whitespace and shortens text to `max_length` characters, ending with `...`. Raises `ValueError` if `max_length` is less than 4.
++
++Each function has a Google-style docstring. Use `help(module_y.<function>)` in Python to read it.
+diff --git a/module_1/module_y.py b/module_1/module_y.py
+index 1ab58c9..fc26613 100644
+--- a/module_1/module_y.py
++++ b/module_1/module_y.py
+@@ -10,12 +10,37 @@ from __future__ import annotations
+ 
+ 
+ def format_currency(amount: float) -> str:
++    """Format a number as a US-dollar currency string.
++
++    Values are rounded to two decimal places and given thousands separators.
++    Negative amounts place the minus sign before the dollar sign.
++
++    Args:
++        amount: The numeric amount to format.
++
++    Returns:
++        The formatted amount, such as ``"$1,234.50"`` or ``"-$99.00"``.
++    """
+     if amount < 0:
+         return f"-${abs(amount):,.2f}"
+     return f"${amount:,.2f}"
+ 
+ 
+ def build_report_title(project_name: str, version: str) -> str:
++    """Build a report title in the form ``"<project> â€” <version>"``.
++
++    Surrounding whitespace is removed from both parts, and runs of internal
++    whitespace in the project name are collapsed to single spaces. Missing
++    values get defaults: an empty project name becomes ``"Untitled Project"``
++    and an empty version becomes ``"draft"``.
++
++    Args:
++        project_name: The name of the project. Whitespace-only values count as empty.
++        version: The version label, such as ``"1.2.0"``. Whitespace-only values count as empty.
++
++    Returns:
++        The report title, using an em dash (â€”) between the project name and version.
++    """
+     clean_project = " ".join(project_name.strip().split())
+     clean_version = version.strip()
+ 
+@@ -28,6 +53,24 @@ def build_report_title(project_name: str, version: str) -> str:
+ 
+ 
+ def mask_email(email: str) -> str:
++    """Mask the local part of an email address for display.
++
++    The address is split at the first ``@``. The first and last characters of
++    the local part are kept and the characters between them are replaced with
++    ``*``. Shorter local parts are masked more heavily: one character becomes
++    ``*``, and two characters keep the first character and mask the second.
++    The domain is lowercased.
++
++    Args:
++        email: The email address to mask. Surrounding whitespace is ignored.
++
++    Returns:
++        The masked address, such as ``"j***e@example.com"``.
++
++    Raises:
++        ValueError: If the address has no ``@``, or if the local part or the
++            domain is empty.
++    """
+     email = email.strip()
+     if "@" not in email:
+         raise ValueError("email must contain @")
+@@ -47,6 +90,21 @@ def mask_email(email: str) -> str:
+ 
+ 
+ def generate_summary_line(name: str, status: str, score: int) -> str:
++    """Build a one-line summary of a name, status and score.
++
++    The name is trimmed, has internal whitespace collapsed, and is title-cased.
++    The status is lowercased and underscores are replaced with spaces. An empty
++    name becomes ``"Unknown"``. The score is not range-checked.
++
++    Args:
++        name: The person's or item's name. Whitespace-only values count as empty.
++        status: The status text, such as ``"in_progress"``.
++        score: The numeric score to show in parentheses.
++
++    Returns:
++        The summary, in the form ``"<Name>: <status> (<score>)"``, such as
++        ``"Ada Lovelace: in progress (95)"``.
++    """
+     display_name = " ".join(name.strip().split()).title()
+     display_status = status.strip().lower().replace("_", " ")
+ 
+@@ -57,6 +115,24 @@ def generate_summary_line(name: str, status: str, score: int) -> str:
+ 
+ 
+ def create_markdown_table(rows: list[dict[str, object]], columns: list[str]) -> str:
++    """Render a list of dictionaries as a Markdown table.
++
++    Each column name is used as the header and as the key to look up in each
++    row. A row that is missing a key gets an empty cell. Cell values are
++    converted with ``str()`` and are not escaped, so a value containing a
++    ``|`` character will break the table layout.
++
++    Args:
++        rows: The data rows. Each row maps column names to cell values.
++            An empty list produces a table with only a header and separator.
++        columns: The column names, in display order.
++
++    Returns:
++        The Markdown table as a string, with lines joined by ``\\n``.
++
++    Raises:
++        ValueError: If ``columns`` is empty.
++    """
+     if not columns:
+         raise ValueError("columns cannot be empty")
+ 
+@@ -72,6 +148,24 @@ def create_markdown_table(rows: list[dict[str, object]], columns: list[str]) ->
+ 
+ 
+ def truncate_text(text: str, max_length: int = 80) -> str:
++    """Collapse whitespace in text and shorten it to a maximum length.
++
++    Leading and trailing whitespace is removed, and runs of internal whitespace
++    become single spaces. If the cleaned text is longer than ``max_length``, it
++    is cut and ``"..."`` is appended. The ellipsis counts toward the limit, so
++    the result is never longer than ``max_length``.
++
++    Args:
++        text: The text to clean and shorten.
++        max_length: The maximum length of the returned string, including the
++            ellipsis. Must be at least 4. Defaults to 80.
++
++    Returns:
++        The cleaned text, unchanged if it fits, otherwise truncated with ``"..."``.
++
++    Raises:
++        ValueError: If ``max_length`` is less than 4.
++    """
+     if max_length < 4:
+         raise ValueError("max_length must be at least 4")
